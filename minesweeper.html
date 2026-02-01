@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>マインスイーパー</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .info {
+            display: flex;
+            gap: 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .info span {
+            background: #f0f0f0;
+            padding: 8px 15px;
+            border-radius: 5px;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 1em;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #5568d3;
+        }
+
+        .difficulty {
+            display: flex;
+            gap: 10px;
+        }
+
+        .difficulty button {
+            padding: 8px 15px;
+            font-size: 0.9em;
+        }
+
+        .difficulty button.active {
+            background: #764ba2;
+        }
+
+        #game-board {
+            display: grid;
+            gap: 2px;
+            background: #bdc3c7;
+            padding: 5px;
+            border-radius: 5px;
+            margin: 0 auto;
+        }
+
+        .cell {
+            width: 35px;
+            height: 35px;
+            background: #95a5a6;
+            border: 3px outset #bdc3c7;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1.1em;
+            transition: all 0.1s;
+            user-select: none;
+        }
+
+        .cell:hover:not(.revealed):not(.flagged) {
+            background: #a8b8b9;
+        }
+
+        .cell.revealed {
+            background: #ecf0f1;
+            border: 1px solid #bdc3c7;
+            cursor: default;
+        }
+
+        .cell.flagged {
+            background: #e74c3c;
+            color: white;
+            font-size: 1.3em;
+        }
+
+        .cell.mine {
+            background: #e74c3c;
+        }
+
+        .cell.mine.revealed {
+            animation: explode 0.3s;
+        }
+
+        @keyframes explode {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+
+        .cell-1 { color: #3498db; }
+        .cell-2 { color: #27ae60; }
+        .cell-3 { color: #e74c3c; }
+        .cell-4 { color: #9b59b6; }
+        .cell-5 { color: #f39c12; }
+        .cell-6 { color: #1abc9c; }
+        .cell-7 { color: #34495e; }
+        .cell-8 { color: #e67e22; }
+
+        .status {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 1.5em;
+            font-weight: bold;
+            min-height: 40px;
+        }
+
+        .status.win {
+            color: #27ae60;
+        }
+
+        .status.lose {
+            color: #e74c3c;
+        }
+
+        @media (max-width: 600px) {
+            .cell {
+                width: 25px;
+                height: 25px;
+                font-size: 0.9em;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💣 マインスイーパー</h1>
+
+        <div class="controls">
+            <div class="difficulty">
+                <button class="diff-btn active" data-level="easy">初級</button>
+                <button class="diff-btn" data-level="medium">中級</button>
+                <button class="diff-btn" data-level="hard">上級</button>
+            </div>
+
+            <div class="info">
+                <span>💣 <span id="mines-count">10</span></span>
+                <span>🚩 <span id="flags-count">0</span></span>
+                <span>⏱️ <span id="timer">0</span>秒</span>
+            </div>
+
+            <button id="reset-btn">新しいゲーム</button>
+        </div>
+
+        <div id="game-board"></div>
+
+        <div class="status" id="status"></div>
+    </div>
+
+    <script>
+        class Minesweeper {
+            constructor() {
+                this.difficulties = {
+                    easy: { rows: 9, cols: 9, mines: 10 },
+                    medium: { rows: 16, cols: 16, mines: 40 },
+                    hard: { rows: 16, cols: 30, mines: 99 }
+                };
+
+                this.currentDifficulty = 'easy';
+                this.board = [];
+                this.revealed = [];
+                this.flagged = [];
+                this.gameOver = false;
+                this.gameWon = false;
+                this.timer = 0;
+                this.timerInterval = null;
+                this.firstClick = true;
+
+                this.initEventListeners();
+                this.initGame();
+            }
+
+            initEventListeners() {
+                document.getElementById('reset-btn').addEventListener('click', () => this.initGame());
+
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+                        e.target.classList.add('active');
+                        this.currentDifficulty = e.target.dataset.level;
+                        this.initGame();
+                    });
+                });
+            }
+
+            initGame() {
+                this.gameOver = false;
+                this.gameWon = false;
+                this.firstClick = true;
+                this.timer = 0;
+                clearInterval(this.timerInterval);
+                document.getElementById('timer').textContent = '0';
+                document.getElementById('status').textContent = '';
+                document.getElementById('status').className = 'status';
+
+                const { rows, cols, mines } = this.difficulties[this.currentDifficulty];
+                this.rows = rows;
+                this.cols = cols;
+                this.minesCount = mines;
+
+                this.board = Array(rows).fill(null).map(() => Array(cols).fill(0));
+                this.revealed = Array(rows).fill(null).map(() => Array(cols).fill(false));
+                this.flagged = Array(rows).fill(null).map(() => Array(cols).fill(false));
+
+                document.getElementById('mines-count').textContent = mines;
+                document.getElementById('flags-count').textContent = '0';
+
+                this.renderBoard();
+            }
+
+            placeMines(excludeRow, excludeCol) {
+                let minesPlaced = 0;
+                while (minesPlaced < this.minesCount) {
+                    const row = Math.floor(Math.random() * this.rows);
+                    const col = Math.floor(Math.random() * this.cols);
+
+                    if (this.board[row][col] !== -1 && (row !== excludeRow || col !== excludeCol)) {
+                        this.board[row][col] = -1;
+                        minesPlaced++;
+
+                        // 周囲のセルのカウントを増やす
+                        for (let i = -1; i <= 1; i++) {
+                            for (let j = -1; j <= 1; j++) {
+                                const newRow = row + i;
+                                const newCol = col + j;
+                                if (this.isValid(newRow, newCol) && this.board[newRow][newCol] !== -1) {
+                                    this.board[newRow][newCol]++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            isValid(row, col) {
+                return row >= 0 && row < this.rows && col >= 0 && col < this.cols;
+            }
+
+            renderBoard() {
+                const gameBoard = document.getElementById('game-board');
+                gameBoard.style.gridTemplateColumns = `repeat(${this.cols}, 35px)`;
+                gameBoard.innerHTML = '';
+
+                for (let i = 0; i < this.rows; i++) {
+                    for (let j = 0; j < this.cols; j++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'cell';
+                        cell.dataset.row = i;
+                        cell.dataset.col = j;
+
+                        cell.addEventListener('click', (e) => this.handleCellClick(e));
+                        cell.addEventListener('contextmenu', (e) => this.handleRightClick(e));
+
+                        gameBoard.appendChild(cell);
+                    }
+                }
+            }
+
+            handleCellClick(e) {
+                if (this.gameOver || this.gameWon) return;
+
+                const row = parseInt(e.target.dataset.row);
+                const col = parseInt(e.target.dataset.col);
+
+                if (this.flagged[row][col] || this.revealed[row][col]) return;
+
+                if (this.firstClick) {
+                    this.placeMines(row, col);
+                    this.firstClick = false;
+                    this.startTimer();
+                }
+
+                this.revealCell(row, col);
+                this.checkWin();
+            }
+
+            handleRightClick(e) {
+                e.preventDefault();
+                if (this.gameOver || this.gameWon) return;
+
+                const row = parseInt(e.target.dataset.row);
+                const col = parseInt(e.target.dataset.col);
+
+                if (this.revealed[row][col]) return;
+
+                this.flagged[row][col] = !this.flagged[row][col];
+
+                if (this.flagged[row][col]) {
+                    e.target.classList.add('flagged');
+                    e.target.textContent = '🚩';
+                } else {
+                    e.target.classList.remove('flagged');
+                    e.target.textContent = '';
+                }
+
+                const flagCount = this.flagged.flat().filter(f => f).length;
+                document.getElementById('flags-count').textContent = flagCount;
+            }
+
+            revealCell(row, col) {
+                if (!this.isValid(row, col) || this.revealed[row][col] || this.flagged[row][col]) {
+                    return;
+                }
+
+                this.revealed[row][col] = true;
+                const cell = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+                cell.classList.add('revealed');
+
+                if (this.board[row][col] === -1) {
+                    cell.classList.add('mine');
+                    cell.textContent = '💣';
+                    this.endGame(false);
+                    return;
+                }
+
+                if (this.board[row][col] > 0) {
+                    cell.textContent = this.board[row][col];
+                    cell.classList.add(`cell-${this.board[row][col]}`);
+                } else {
+                    // 空のセルの場合、周囲を自動的に開く
+                    for (let i = -1; i <= 1; i++) {
+                        for (let j = -1; j <= 1; j++) {
+                            this.revealCell(row + i, col + j);
+                        }
+                    }
+                }
+            }
+
+            checkWin() {
+                let revealedCount = 0;
+                for (let i = 0; i < this.rows; i++) {
+                    for (let j = 0; j < this.cols; j++) {
+                        if (this.revealed[i][j]) revealedCount++;
+                    }
+                }
+
+                const totalCells = this.rows * this.cols;
+                if (revealedCount === totalCells - this.minesCount) {
+                    this.endGame(true);
+                }
+            }
+
+            endGame(won) {
+                this.gameOver = !won;
+                this.gameWon = won;
+                clearInterval(this.timerInterval);
+
+                const status = document.getElementById('status');
+                if (won) {
+                    status.textContent = '🎉 おめでとうございます！勝利です！';
+                    status.className = 'status win';
+                } else {
+                    status.textContent = '💥 ゲームオーバー！';
+                    status.className = 'status lose';
+                    this.revealAllMines();
+                }
+            }
+
+            revealAllMines() {
+                for (let i = 0; i < this.rows; i++) {
+                    for (let j = 0; j < this.cols; j++) {
+                        if (this.board[i][j] === -1) {
+                            const cell = document.querySelector(`[data-row="${i}"][data-col="${j}"]`);
+                            cell.classList.add('revealed', 'mine');
+                            cell.textContent = '💣';
+                        }
+                    }
+                }
+            }
+
+            startTimer() {
+                this.timerInterval = setInterval(() => {
+                    this.timer++;
+                    document.getElementById('timer').textContent = this.timer;
+                }, 1000);
+            }
+        }
+
+        // ゲーム開始
+        const game = new Minesweeper();
+    </script>
+</body>
+</html>
